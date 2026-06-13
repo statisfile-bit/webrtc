@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>WebRTC Video Call - Sederhana</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e2a3a, #0f1724);
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1300px;
+            width: 100%;
+            background: rgba(255,255,255,0.1);
+            border-radius: 28px;
+            backdrop-filter: blur(4px);
+            padding: 20px;
+            box-shadow: 0 25px 40px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        h1 {
+            text-align: center;
+            color: white;
+            margin-top: 0;
+            font-weight: 500;
+            font-size: 1.8rem;
+            text-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .video-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 25px;
+        }
+        .video-card {
+            background: #000;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            flex: 1;
+            min-width: 280px;
+            position: relative;
+            aspect-ratio: 4 / 3;
+        }
+        .video-card video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #222;
+            transform: scaleX(-1); /* mirror untuk local video agar nyaman */
+        }
+        .video-label {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 30px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            backdrop-filter: blur(4px);
+            pointer-events: none;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 10px;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #2c3e66;
+            border: none;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 60px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        button i {
+            font-style: normal;
+            font-weight: normal;
+        }
+        button:hover {
+            background: #1e2f4b;
+            transform: scale(0.97);
+        }
+        button:active {
+            transform: scale(0.95);
+        }
+        .btn-danger {
+            background: #9e2d2f;
+        }
+        .btn-danger:hover {
+            background: #7a2224;
+        }
+        .btn-success {
+            background: #2c7a4d;
+        }
+        .btn-success:hover {
+            background: #1f5c39;
+        }
+        .offer-area {
+            background: #0f1724cc;
+            border-radius: 24px;
+            padding: 15px;
+            margin-top: 20px;
+            border: 1px solid #4a5b6e;
+        }
+        .offer-area h3 {
+            color: #ccddee;
+            margin-top: 0;
+            font-size: 1rem;
+        }
+        textarea {
+            width: 100%;
+            background: #1e2a36;
+            color: #e0e0e0;
+            border: 1px solid #3a4c62;
+            border-radius: 16px;
+            padding: 12px;
+            font-family: monospace;
+            font-size: 0.8rem;
+            resize: vertical;
+        }
+        .flex-row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-top: 8px;
+        }
+        .status {
+            text-align: center;
+            background: #00000066;
+            padding: 8px;
+            border-radius: 60px;
+            margin-top: 15px;
+            color: #cfecff;
+            font-size: 0.85rem;
+        }
+        hr {
+            border-color: #4a5b6e;
+            margin: 12px 0;
+        }
+        @media (max-width: 700px) {
+            button { padding: 8px 16px; font-size: 0.8rem; }
+            .video-card { min-width: 240px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>📹 WebRTC Peer-to-Peer Call</h1>
+
+    <div class="video-grid">
+        <div class="video-card">
+            <video id="localVideo" autoplay playsinline muted></video>
+            <div class="video-label">📷 Kamera Saya (Local)</div>
+        </div>
+        <div class="video-card">
+            <video id="remoteVideo" autoplay playsinline></video>
+            <div class="video-label">👤 Remote Peer</div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="startBtn" class="btn-success">🎥 Mulai Kamera & Inisiasi</button>
+        <button id="callBtn" disabled>📞 Buat Offer (Call)</button>
+        <button id="hangupBtn" class="btn-danger" disabled>❌ End Call</button>
+    </div>
+
+    <div class="offer-area">
+        <h3>📨 Sinyal SDP (Offer / Answer) - copy & kirim ke peer lain</h3>
+        <textarea id="sdpData" rows="3" placeholder="SDP akan muncul di sini..."></textarea>
+        <div class="flex-row">
+            <button id="copyOfferBtn" disabled>📋 Copy SDP (Offer/Answer)</button>
+            <button id="setAnswerBtn" disabled>🔗 Tempel Answer & Sambung</button>
+            <button id="resetConnectionBtn">🔄 Reset Koneksi</button>
+        </div>
+        <div class="status" id="statusMsg">
+            ⚡ Status: Belum mulai. Klik "Mulai Kamera" terlebih dahulu.
+        </div>
+    </div>
+    <hr>
+    <div style="font-size: 12px; text-align: center; color:#aaa;">
+        💡 Cara pakai: Buka di 2 browser / tab. Keduanya klik "Mulai Kamera".<br>
+        User A klik "Buat Offer" → copy SDP → kirim ke User B. User B klik "Tempel Answer & Sambung" → otomatis tersambung!
+    </div>
+</div>
+
+<script>
+    // ===================== GLOBAL VARIABLES =====================
+    const localVideo = document.getElementById('localVideo');
+    const remoteVideo = document.getElementById('remoteVideo');
+    const startBtn = document.getElementById('startBtn');
+    const callBtn = document.getElementById('callBtn');
+    const hangupBtn = document.getElementById('hangupBtn');
+    const copyOfferBtn = document.getElementById('copyOfferBtn');
+    const setAnswerBtn = document.getElementById('setAnswerBtn');
+    const resetConnectionBtn = document.getElementById('resetConnectionBtn');
+    const sdpTextarea = document.getElementById('sdpData');
+    const statusDiv = document.getElementById('statusMsg');
+
+    let localStream = null;          // stream lokal
+    let peerConnection = null;       // RTCPeerConnection instance
+    let isCallActive = false;        // flag apakah panggilan aktif
+
+    // Konfigurasi STUN server (public, untuk NAT traversal)
+    const configuration = {
+        iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' }
+        ]
+    };
+
+    // ===================== FUNGSI UTILITY =====================
+    function updateStatus(message, isError = false) {
+        statusDiv.innerHTML = `📡 ${message}`;
+        if (isError) {
+            statusDiv.style.background = "#7a2e2eaa";
+            setTimeout(() => {
+                if (statusDiv.innerHTML.includes(message)) 
+                    statusDiv.style.background = "#00000066";
+            }, 2500);
+        } else {
+            statusDiv.style.background = "#00000066";
+        }
+        console.log("[Status]", message);
+    }
+
+    // Reset semua state dan tutup koneksi
+    async function resetConnection() {
+        // matikan peer connection jika ada
+        if (peerConnection) {
+            peerConnection.close();
+            peerConnection = null;
+        }
+        // matikan stream lokal jika ada dan nonaktifkan track
+        if (localStream) {
+            localStream.getTracks().forEach(track => track.stop());
+            localStream = null;
+        }
+        localVideo.srcObject = null;
+        remoteVideo.srcObject = null;
+        isCallActive = false;
+        
+        // reset tombol
+        callBtn.disabled = true;
+        hangupBtn.disabled = true;
+        copyOfferBtn.disabled = true;
+        setAnswerBtn.disabled = true;
+        sdpTextarea.value = "";
+        
+        updateStatus("Koneksi di-reset. Tekan 'Mulai Kamera' untuk memulai ulang.");
+        
+        // enable start button, disable call/hangup
+        startBtn.disabled = false;
+        startBtn.innerText = "🎥 Mulai Kamera & Inisiasi";
+    }
+
+    // Membuat peer connection baru beserta event listener
+    async function createPeerConnection() {
+        if (peerConnection) {
+            peerConnection.close();
+        }
+        peerConnection = new RTCPeerConnection(configuration);
+        
+        // Tambahkan track lokal ke peer connection (jika stream sudah ada)
+        if (localStream) {
+            localStream.getTracks().forEach(track => {
+                peerConnection.addTrack(track, localStream);
+            });
+        }
+        
+        // Event: ketika remote track datang -> tampilkan di remote video
+        peerConnection.ontrack = (event) => {
+            console.log("ontrack event, stream diterima");
+            if (remoteVideo.srcObject !== event.streams[0]) {
+                remoteVideo.srcObject = event.streams[0];
+                updateStatus("Remote stream terhubung! Video call aktif.");
+            }
+        };
+        
+        // Event: ICE candidate baru -> kirim ke peer melalui saluran sinyal (ditempel di sdp textarea)
+        peerConnection.onicecandidate = (event) => {
+            if (event.candidate) {
+                console.log("ICE candidate baru:", event.candidate);
+                // Untuk demo sederhana, kita akan mengkombinasikan candidate dengan SDP? 
+                // TAPI lebih mudah: setiap kali ada candidate, kita tampilkan SDP yang sudah termasuk candidate?
+                // Namun agar pengguna mudah copy, kita akan memperbarui textarea dengan SDP lengkap (termasuk ICE).
+                // Tapi jika setelah offer/answer selesai, candidate muncul belakangan, kita bisa tampilkan di textarea khusus.
+                // Karena ini sederhana, kita akan tampilkan di area yang sama sebagai raw candidate? 
+                // Agar koneksi robust, lebih baik kita append ke SDP? Tidak praktis.
+                // Alternatif: user bisa copy ulang SDP? itu ribet. 
+                // Solusi: Kita simpan semua candidate dan buat trickle ICE atau kita beri fitur "Kirim ICE" manual?
+                // Untuk kemudahan, kita akan menggunakan trik: ketika ada candidate, kita tampilkan di textarea
+                // sebagai baris "ICE:" dan user perlu copy itu ke peer secara manual? terlalu kompleks.
+                // Lebih elegan: kita gunakan "endOfCandidates" atau hanya mengandalkan gather complete, 
+                // lalu ketika klik copy, kita pastikan ICE gathering selesai.
+                // Karena itu kita akan mengumpulkan semua candidate, dan ketika klik copy, kita buat SDP lengkap dengan candidate.
+                // Tapi biar stabil dan simpel, kita akan mendeteksi ketika gathering selesai lalu refresh textarea.
+                // Jadi di onicegatheringstatechange kita perbarui textarea.
+            }
+        };
+        
+        // Ketika gathering ICE selesai, kita perbarui textarea dengan SDP terbaru (jika ada)
+        peerConnection.onicegatheringstatechange = () => {
+            console.log("ICE gathering state:", peerConnection.iceGatheringState);
+            if (peerConnection.iceGatheringState === 'complete') {
+                updateSDPTextareaFromCurrentDescription();
+            }
+        };
+        
+        // Ketika negotiation needed (misal add track) -> biasanya untuk renegotiation, tidak dipakai di sini
+        peerConnection.onnegotiationneeded = async () => {
+            console.log("Negotiation needed, auto create offer jika belum ada");
+            // Bisa diabaikan karena kita manage secara manual via tombol
+        };
+        
+        peerConnection.onconnectionstatechange = () => {
+            console.log("Connection state:", peerConnection.connectionState);
+            if (peerConnection.connectionState === 'connected') {
+                updateStatus("✅ Koneksi peer berhasil! Video call sedang berlangsung.");
+                isCallActive = true;
+                hangupBtn.disabled = false;
+                callBtn.disabled = true;
+                setAnswerBtn.disabled = true;
+                copyOfferBtn.disabled = true;
+            } else if (peerConnection.connectionState === 'failed' || peerConnection.connectionState === 'disconnected') {
+                updateStatus("⚠️ Koneksi terputus atau gagal. Reset dan coba lagi.", true);
+                hangupBtn.disabled = true;
+                callBtn.disabled = true;
+                isCallActive = false;
+            } else if (peerConnection.connectionState === 'closed') {
+                updateStatus("Koneksi ditutup.");
+                isCallActive = false;
+            }
+        };
+        return peerConnection;
+    }
+    
+    // Helper: mengambil SDP deskripsi lokal saat ini dan menampilkan di textarea
+    async function updateSDPTextareaFromCurrentDescription() {
+        if (peerConnection && peerConnection.localDescription) {
+            const sdp = peerConnection.localDescription.sdp;
+            sdpTextarea.value = sdp;
+            console.log("SDP diperbarui (dengan ICE candidates)");
+        } else {
+            if(peerConnection && !peerConnection.localDescription) 
+                sdpTextarea.value = "Belum ada SDP, buat Offer terlebih dahulu.";
+        }
+    }
+    
+    // ===================== MEMULAI KAMERA =====================
+    async function startLocalMedia() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            localStream = stream;
+            localVideo.srcObject = stream;
+            updateStatus("Kamera & mikrofon aktif. Siap melakukan panggilan.");
+            
+            // Buat peer connection baru setelah stream tersedia
+            await createPeerConnection();  // akan otomatis add track karena localStream sudah ada
+            
+            // Update tombol
+            startBtn.disabled = true;
+            startBtn.innerText = "✅ Kamera aktif";
+            callBtn.disabled = false;
+            hangupBtn.disabled = false;   // boleh end call meski belum ada call? disable biar rapi
+            if(!isCallActive) hangupBtn.disabled = true; // disable hangup selama belum aktif call
+            copyOfferBtn.disabled = false;
+            setAnswerBtn.disabled = false;
+            
+            return true;
+        } catch (err) {
+            console.error("Gagal akses kamera:", err);
+            updateStatus("Gagal akses kamera/mikrofon. Periksa izin.", true);
+            return false;
+        }
+    }
+    
+    // ===================== MEMBUAT OFFER (Caller) =====================
+    async function makeOffer() {
+        if (!peerConnection || !localStream) {
+            updateStatus("Mulai kamera dulu sebelum membuat offer.", true);
+            return;
+        }
+        try {
+            updateStatus("Membuat offer...");
+            const offer = await peerConnection.createOffer();
+            await peerConnection.setLocalDescription(offer);
+            updateStatus("Offer dibuat, mengumpulkan ICE candidate...");
+            // SDP akan muncul di textarea setelah gathering selesai atau kita paksa jeda
+            // Tampilkan sementara
+            sdpTextarea.value = offer.sdp;
+            // Tunggu sebentar agar gathering bisa berjalan, nanti onicegathering akan update textarea
+            // User bisa tunggu sampai status "Gathering complete" lalu copy
+            updateStatus("Offer siap. Tunggu beberapa detik hingga ICE lengkap, lalu copy SDP ke peer.");
+            // Aktifkan tombol copy untuk sementara
+            copyOfferBtn.disabled = false;
+            // Set flag call active belum true sampai connection connected
+            isCallActive = false;
+            hangupBtn.disabled = false;
+            callBtn.disabled = true;
+        } catch (err) {
+            console.error(err);
+            updateStatus("Gagal membuat offer.", true);
+        }
+    }
+    
+    // ===================== MENERIMA ANSWER (Callee: set remote answer setelah menerima offer) =====================
+    async function setRemoteAnswer() {
+        const sdpText = sdpTextarea.value.trim();
+        if (!sdpText) {
+            updateStatus("Tidak ada SDP answer untuk diset. Tempel answer dari peer terlebih dahulu.", true);
+            return;
+        }
+        if (!peerConnection || !localStream) {
+            updateStatus("Mulai kamera dulu sebelum menyambungkan answer.", true);
+            return;
+        }
+        try {
+            // Asumsikan SDP yang ditempel adalah ANSWER (type=answer)
+            const answerDesc = new RTCSessionDescription({ type: "answer", sdp: sdpText });
+            await peerConnection.setRemoteDescription(answerDesc);
+            updateStatus("Remote answer diterapkan. Menunggu koneksi ICE...");
+            // setelah setRemoteDescription, ICE akan mulai connecting
+            setAnswerBtn.disabled = true;
+            copyOfferBtn.disabled = true;
+            callBtn.disabled = true;
+        } catch (err) {
+            console.error("Gagal set answer:", err);
+            updateStatus("SDP answer tidak valid atau mismatch. Coba reset dan pastikan Anda menggunakan SDP answer dari peer.", true);
+        }
+    }
+    
+    // Fungsi untuk menerima offer dari peer dan membuat answer (dipanggil setelah user tempel offer di textarea)
+    async function acceptOfferAndCreateAnswer() {
+        const sdpText = sdpTextarea.value.trim();
+        if (!sdpText) {
+            updateStatus("Tempel SDP offer dari peer terlebih dahulu.", true);
+            return;
+        }
+        if (!peerConnection || !localStream) {
+            updateStatus("Mulai kamera dulu sebelum menerima panggilan.", true);
+            return;
+        }
+        try {
+            // set remote description (offer)
+            const offerDesc = new RTCSessionDescription({ type: "offer", sdp: sdpText });
+            await peerConnection.setRemoteDescription(offerDesc);
+            updateStatus("Offer diterima, membuat answer...");
+            // Buat answer
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+            updateStatus("Answer dibuat, mengumpulkan ICE...");
+            // Tampilkan answer di textarea untuk dikirim ke peer
+            sdpTextarea.value = answer.sdp;
+            updateStatus("Answer siap, copy SDP ini dan kirim ke peer (kalau sudah ada ICE, tunggu gathering complete lalu copy ulang).");
+            // Aktifkan tombol copy agar user bisa copy answer
+            copyOfferBtn.disabled = false;
+            // Setelah answer terkirim secara manual ke peer, peer akan setRemoteDescription(answer) dan koneksi terjadi.
+            // Jadi user B harus mengirim SDP ini ke user A, lalu user A klik "Tempel Answer & Sambung"
+            callBtn.disabled = true;
+            hangupBtn.disabled = false;
+        } catch (err) {
+            console.error("Gagal handle offer -> answer:", err);
+            updateStatus("Gagal memproses offer. Pastikan SDP valid.", true);
+        }
+    }
+    
+    // Fungsi untuk end call (hangup)
+    function hangUp() {
+        if (peerConnection) {
+            peerConnection.close();
+        }
+        // Buat peer connection baru untuk memutuskan stream lokal tetap menyala, tapi reset koneksi
+        createPeerConnection().then(() => {
+            if (localStream) {
+                // add tracks kembali
+                localStream.getTracks().forEach(track => {
+                    peerConnection.addTrack(track, localStream);
+                });
+            }
+            remoteVideo.srcObject = null;
+            isCallActive = false;
+            updateStatus("Panggilan diakhiri. Kamera masih hidup. Anda bisa memulai panggilan baru.");
+            callBtn.disabled = false;
+            hangupBtn.disabled = true;
+            copyOfferBtn.disabled = false;
+            setAnswerBtn.disabled = false;
+            sdpTextarea.value = "";
+        }).catch(err => console.error(err));
+    }
+    
+    // ===================== LOGIKA TOMBOL DINAMIS =====================
+    // Tombol start kamera
+    startBtn.onclick = () => {
+        resetConnection().then(() => {
+            startLocalMedia();
+        });
+    };
+    
+    // Tombol buat offer (call)
+    callBtn.onclick = makeOffer;
+    
+    // Tombol hangup
+    hangupBtn.onclick = () => {
+        if (peerConnection && isCallActive) hangUp();
+        else if(peerConnection) hangUp();
+        else resetConnection();
+    };
+    
+    // Tombol copy SDP (offer atau answer)
+    copyOfferBtn.onclick = async () => {
+        let sdpToCopy = sdpTextarea.value;
+        if (!sdpToCopy) {
+            updateStatus("Tidak ada SDP untuk di-copy.", true);
+            return;
+        }
+        // Jika peerConnection memiliki localDescription dengan sdp yang lebih update (misal selesai gathering), kita ambil yang terbaru
+        if(peerConnection && peerConnection.localDescription && peerConnection.localDescription.sdp) {
+            sdpToCopy = peerConnection.localDescription.sdp;
+            sdpTextarea.value = sdpToCopy;
+        }
+        await navigator.clipboard.writeText(sdpToCopy);
+        updateStatus("SDP berhasil disalin ke clipboard. Kirimkan ke peer.");
+    };
+    
+    // Tombol "Tempel Answer & Sambung" (digunakan oleh caller untuk memasukkan answer dari callee)
+    setAnswerBtn.onclick = async () => {
+        // Cek apakah kita sudah memiliki remote description? Jika belum, asumsikan sedang dalam mode menerima answer.
+        // Tetapi jika textarea berisi offer (type=offer) maka kita perlu treat sebagai menerima offer.
+        const currentSDP = sdpTextarea.value;
+        if (!currentSDP) {
+            updateStatus("Tidak ada SDP di textarea. Tempel jawaban dari peer (Answer) atau jika Anda menerima Offer, klik 'Terima Offer'? Fitur ini untuk memasukkan answer saja. Gunakan tombol 'Terima Offer' khusus?");
+            return;
+        }
+        // sederhananya: coba deteksi apakah ini answer atau offer? Kita bisa lihat isi string "a=..."
+        // Jika peerConnection signalingState stable dan kita belum memiliki remote desc, mungkin ini answer.
+        if (peerConnection && peerConnection.signalingState === "have-local-offer") {
+            // kita sedang menunggu answer
+            await setRemoteAnswer();
+        } else {
+            // Coba interpretasi sebagai offer (maka kita akan membuat answer)
+            await acceptOfferAndCreateAnswer();
+        }
+    };
+    
+    // Reset koneksi
+    resetConnectionBtn.onclick = async () => {
+        await resetConnection();
+    };
+    
+    // Inisialisasi awal: status
+    updateStatus("Aplikasi siap. Tekan 'Mulai Kamera' untuk mengakses webcam.");
+    
+    // tambahan: ketika halaman ditutup, matikan track
+    window.addEventListener('beforeunload', () => {
+        if (localStream) {
+            localStream.getTracks().forEach(track => track.stop());
+        }
+        if (peerConnection) peerConnection.close();
+    });
+</script>
+</body>
+</html>
